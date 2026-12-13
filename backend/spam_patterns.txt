@@ -1,0 +1,12 @@
+# One blocked phrase per line. Case and punctuation are ignored and only whole
+# words match. Restart the server after editing.
+free money
+click here to win
+you have won
+buy followers
+crypto giveaway
+double your bitcoin
+earn money fast
+work from home and earn
+limited offer act now
+dm me to invest
