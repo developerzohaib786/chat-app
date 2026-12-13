@@ -39,8 +39,12 @@ static void respond_error(http_resp_t *r, int status, const char *error, const c
 
 /* ---- /api/messages ------------------------------------------------------ */
 
-static void get_room_messages(http_resp_t *resp, PGconn **db, const char *room_name) {
-    char err[512], rid[64];
+static int query_value(const char *query, const char *key, char *out, size_t on);
+
+static void get_room_messages(http_resp_t *resp, PGconn **db, const char *room_name,
+                              const char *query) {
+    char err[512], rid[64], before[128];
+    if (query_value(query, "before=", before, sizeof before) != 0) before[0] = '\0';
     int f = db_find_room_by_name(db, room_name, rid, err, sizeof err);
     if (f < 0) {
         LOGE("Error fetching messages: %s", err);
@@ -53,7 +57,7 @@ static void get_room_messages(http_resp_t *resp, PGconn **db, const char *room_n
         cJSON_AddNumberToObject(o, "count", 0);
         return respond_json(resp, 200, o);
     }
-    cJSON *msgs = db_messages_for_room(db, rid, err, sizeof err);
+    cJSON *msgs = db_messages_for_room(db, rid, before, err, sizeof err);
     if (!msgs) {
         cJSON_Delete(o);
         LOGE("Error fetching messages: %s", err);
@@ -109,12 +113,13 @@ static void get_room_info(http_resp_t *resp, PGconn **db, const char *room_id) {
 
 #define SEARCH_LIMIT 50
 
-/* Value of q= in the query string, decoded. 0 = found and not empty. */
-static int query_text(const char *query, char *out, size_t on) {
+/* Value of key (such as "q=") in the query string, decoded. 0 = found and not empty. */
+static int query_value(const char *query, const char *key, char *out, size_t on) {
+    size_t k = strlen(key);
     while (query && *query) {
         size_t len = strcspn(query, "&");
-        if (len > 2 && strncmp(query, "q=", 2) == 0) {
-            snprintf(out, on, "%.*s", (int)(len - 2), query + 2);
+        if (len > k && strncmp(query, key, k) == 0) {
+            snprintf(out, on, "%.*s", (int)(len - k), query + k);
             for (char *p = out; *p; p++)
                 if (*p == '+') *p = ' ';
             url_decode(out);
@@ -127,7 +132,7 @@ static int query_text(const char *query, char *out, size_t on) {
 
 static void search_room(http_resp_t *resp, PGconn **db, const char *room_name, const char *query) {
     char text[512], err[512], rid[64];
-    if (query_text(query, text, sizeof text) != 0)
+    if (query_value(query, "q=", text, sizeof text) != 0)
         return respond_error(resp, 400, "Query parameter q is required", NULL);
 
     int f = db_find_room_by_name(db, room_name, rid, err, sizeof err);
@@ -363,7 +368,7 @@ void route_request(http_req_t *req, http_resp_t *resp, PGconn **db) {
         url_decode(seg);
         if (!seg[0]) return respond_error(resp, 400, "Room ID is required", NULL);
 
-        if (!sub || !*sub) return get_room_messages(resp, db, seg);
+        if (!sub || !*sub) return get_room_messages(resp, db, seg, req->query);
         if (strcmp(sub, "last") == 0) return get_last_message(resp, db, seg);
         if (strcmp(sub, "info") == 0) return get_room_info(resp, db, seg);
         if (strcmp(sub, "search") == 0) return search_room(resp, db, seg, req->query);

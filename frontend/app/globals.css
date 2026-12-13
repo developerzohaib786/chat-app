@@ -89,21 +89,3 @@ blockquote { margin: 4px 0; padding-left: 8px; border-left: 3px solid var(--acce
 }
 
 a { color: var(--accent); }
-.testlink { position: sticky; bottom: 0; margin-top: auto; padding: 6px 12px; background: var(--bg); }
-.testlink + .me { margin-top: 0; }
-
-.loadtest { max-width: 1100px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 16px; }
-.loadtest form { display: flex; gap: 8px; flex-wrap: wrap; }
-.loadtest form input { flex: 1; min-width: 200px; }
-.loadtest form input[type="number"] { flex: 0 1 160px; min-width: 120px; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.card, .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-.card b { display: block; font-size: 1.3rem; font-variant-numeric: tabular-nums; }
-.card span, .tile span, .hint { color: var(--muted); font-size: 0.8rem; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
-.tile b { display: block; font-variant-numeric: tabular-nums; }
-.tile.hit { border-color: var(--accent); background: var(--mine); }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
-th:first-child, td:first-child { text-align: left; }
-.scroll { overflow-x: auto; }

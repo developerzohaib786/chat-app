@@ -48,8 +48,12 @@ async function request(path: string, init?: RequestInit) {
 
 const roomPath = (room: string) => `/api/messages/room/${encodeURIComponent(room)}`;
 
-export async function fetchHistory(room: string, signal?: AbortSignal): Promise<Message[]> {
-  const body = await request(roomPath(room), { signal });
+export const PAGE = 200; // messages the server returns at a time
+
+/** The newest page, or with `before` (a message id) the page older than it. */
+export async function fetchHistory(room: string, signal?: AbortSignal, before?: string): Promise<Message[]> {
+  const query = before ? `?before=${encodeURIComponent(before)}` : "";
+  const body = await request(roomPath(room) + query, { signal });
   return (body.messages as Raw[]).map(toMessage);
 }
 
@@ -57,23 +61,6 @@ export async function fetchHistory(room: string, signal?: AbortSignal): Promise<
 export async function searchMessages(room: string, query: string, signal?: AbortSignal) {
   const body = await request(`${roomPath(room)}/search?q=${encodeURIComponent(query)}`, { signal });
   return { total: body.count as number, messages: (body.messages as Raw[]).map(toMessage) };
-}
-
-/** Counters of one backend instance since it started. */
-export type InstanceStats = {
-  id: string;
-  received: number;
-  blocked: number;
-  published: number;
-  queued: number;
-  saved: number;
-  failed: number;
-  backlog: number;
-  rooms: number[];
-};
-
-export async function fetchStats(): Promise<InstanceStats[]> {
-  return (await request("/api/stats", { cache: "no-store" })).instances;
 }
 
 export async function uploadFile(file: File): Promise<Attachment> {

@@ -17,22 +17,17 @@ Open two browser tabs with different names to chat between them.
 - To point the web app elsewhere, copy `frontend/.env.example` to `frontend/.env.local`.
 - `docker compose down` stops everything; add `-v` to also delete the saved messages.
 
-## Load test
+## Load test (through Kafka)
 
-Open http://localhost:3000/test, type a message and press the button. It sends that
-message (numbered) 1,000,000 times over 12 WebSockets, spread across 100 rooms, and
-shows how far it has got: accepted -> Redis -> Kafka -> PostgreSQL.
+Writes messages straight into Kafka, then waits until they are all in PostgreSQL:
 
-From the command line, which pushes harder than a browser tab:
+    sh backend/tests/kafka-load.sh 1000000
 
-    docker run --rm --network chat-microservice-c_default -v "$PWD/backend/tests:/t:ro" \
-      node:24-alpine node /t/loadgen.js lb:80 1000000
+On the server: `cd /opt/os-chat && COMPOSE_FILE=docker-compose.prod.yml sh backend/tests/kafka-load.sh`.
 
-**Measured** on a 4-core, 8 GB laptop with everything (3 replicas, Redis, Kafka,
-PostgreSQL and the generator) on it: all 1,000,000 messages delivered and saved,
-none lost; accepted at about **25,000/s** (39 s) and saved at about **9,300/s**
-(108 s). This is **not** 1,000,000 messages per second. That would need many
-machines, a Redis and Kafka cluster, and a database built for that write rate.
+This tests the saving path (Kafka -> backends -> PostgreSQL) only. It skips the
+WebSockets, the spam filter and Redis, so nobody in a room sees these messages
+arrive live.
 
 ## Horizontal scaling
 

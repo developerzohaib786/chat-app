@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { Message } from "@/lib/api";
 
 const time = (iso?: string) =>
@@ -36,29 +36,49 @@ export function MessageList({
   messages,
   userId,
   onReply,
+  hasOlder,
+  loadingOlder,
+  onLoadOlder,
 }: {
   messages: Message[];
   userId: string;
   onReply: (m: Message) => void;
+  hasOlder: boolean;
+  loadingOlder: boolean;
+  onLoadOlder: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
 
-  // follow new messages unless the reader has scrolled up
-  useEffect(() => {
-    if (atBottom.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+  const before = useRef({ first: "", height: 0 });
+
+  // follow new messages unless the reader has scrolled up; when older ones are
+  // added on top, keep the same messages in view
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const first = messages[0]?.key ?? "";
+    if (atBottom.current) el.scrollTop = el.scrollHeight;
+    else if (first !== before.current.first) el.scrollTop += el.scrollHeight - before.current.height;
+    before.current = { first, height: el.scrollHeight };
   }, [messages]);
 
   return (
     <div
       className="messages"
       ref={box}
+      style={{ overflowAnchor: "none" }} // the effect above keeps the position itself
       onScroll={(e) => {
         const el = e.currentTarget;
         atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
       }}
     >
       {messages.length === 0 && <p className="empty">No messages yet. Say hello.</p>}
+      {hasOlder && (
+        <button className="secondary" style={{ alignSelf: "center" }} disabled={loadingOlder} onClick={onLoadOlder}>
+          {loadingOlder ? "Loading…" : "Load older messages"}
+        </button>
+      )}
       {messages.map((m) => (
         <div key={m.key} className={m.userId === userId ? "row mine" : "row"}>
           <MessageBubble message={m} mine={m.userId === userId} />

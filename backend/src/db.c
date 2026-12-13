@@ -160,14 +160,24 @@ int db_copy_messages(PGconn **c, const char *rows, size_t len, char *errbuf, siz
     return -1;
 }
 
-cJSON *db_messages_for_room(PGconn **c, const char *room_id, char *errbuf, size_t en) {
-    const char *v[1] = {room_id};
+/* One page of 200: a room can hold millions after a load test. `before` is the
+ * id of the oldest message the caller has, or empty for the newest page. Many
+ * messages share a timestamp, so the id breaks the tie. The separate "<=" lets
+ * the (roomId, createdAt) index skip everything newer. */
+cJSON *db_messages_for_room(PGconn **c, const char *room_id, const char *before,
+                            char *errbuf, size_t en) {
+    const char *v[2] = {room_id, before};
+    int paged = before && *before;
     PGresult *r = run(c,
-                      /* the newest 200: a room can hold millions after a load test */
-                      "SELECT " MSG_COLS " FROM (SELECT * FROM \"Message\" WHERE \"roomId\" = $1 "
-                      "ORDER BY \"createdAt\" DESC, id DESC LIMIT 200) m "
-                      "ORDER BY \"createdAt\" ASC, id ASC",
-                      1, v, errbuf, en);
+                      paged ? "SELECT " MSG_COLS " FROM (SELECT * FROM \"Message\" WHERE \"roomId\" = $1 "
+                              "AND \"createdAt\" <= (SELECT \"createdAt\" FROM \"Message\" WHERE id = $2) "
+                              "AND (\"createdAt\", id) < (SELECT \"createdAt\", id FROM \"Message\" WHERE id = $2) "
+                              "ORDER BY \"createdAt\" DESC, id DESC LIMIT 200) m "
+                              "ORDER BY \"createdAt\" ASC, id ASC"
+                            : "SELECT " MSG_COLS " FROM (SELECT * FROM \"Message\" WHERE \"roomId\" = $1 "
+                              "ORDER BY \"createdAt\" DESC, id DESC LIMIT 200) m "
+                              "ORDER BY \"createdAt\" ASC, id ASC",
+                      paged ? 2 : 1, v, errbuf, en);
     if (!r) return NULL;
     cJSON *arr = cJSON_CreateArray();
     for (int i = 0; i < PQntuples(r); i++) cJSON_AddItemToArray(arr, row_to_message(r, i));

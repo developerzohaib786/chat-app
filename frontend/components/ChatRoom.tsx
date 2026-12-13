@@ -8,7 +8,8 @@ import { MessageList } from "./MessageList";
 import { SearchPanel } from "./SearchPanel";
 
 export function ChatRoom({ user, room }: { user: User; room: string }) {
-  const { connected, messages, error, send, timeout, secondsLeft } = useChat(user, room);
+  const { connected, messages, error, send, timeout, secondsLeft, hasOlder, loadingOlder, loadOlder } =
+    useChat(user, room);
   const [replyTo, setReplyTo] = useState<Message>();
   const [searching, setSearching] = useState(false);
 
@@ -23,7 +24,15 @@ export function ChatRoom({ user, room }: { user: User; room: string }) {
           </button>
         </header>
         {error && <div className="notice error">{error}</div>}
-        <MessageList messages={messages} userId={user.id} onReply={setReplyTo} />
+        <MessageList
+          key={room}
+          messages={messages}
+          userId={user.id}
+          onReply={setReplyTo}
+          hasOlder={hasOlder}
+          loadingOlder={loadingOlder}
+          onLoadOlder={loadOlder}
+        />
         {timeout && (
           <div className="notice timeout" role="alert">
             Spam detected ({timeout.reason}). You can send again in {secondsLeft} s.

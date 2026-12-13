@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import { API_URL, fetchHistory, toMessage, type Attachment, type Message, type User } from "./api";
+import { API_URL, PAGE, fetchHistory, toMessage, type Attachment, type Message, type User } from "./api";
 
 export type Timeout = { reason: string; until: number };
 
@@ -13,6 +13,9 @@ export function useChat(user: User, room: string) {
   const [connected, setConnected] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [error, setError] = useState("");
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
   const [timeout, setSpamTimeout] = useState<Timeout | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
 
@@ -21,7 +24,10 @@ export function useChat(user: User, room: string) {
     const socket = io(API_URL, { transports: ["websocket"] });
     socketRef.current = socket;
     const abort = new AbortController();
+    abortRef.current = abort;
     setMessages([]);
+    setHasOlder(false);
+    setLoadingOlder(false);
     setError("");
 
     socket.on("connect", () => {
@@ -35,6 +41,7 @@ export function useChat(user: User, room: string) {
       setError("");
       fetchHistory(room, abort.signal)
         .then((history) => {
+          setHasOlder(history.length === PAGE);
           const saved = new Set(history.map((m) => `${m.userId}\n${m.text}`));
           // keep what arrived live while the history was loading
           setMessages((live) => [...history, ...live.filter((m) => !saved.has(`${m.userId}\n${m.text}`))]);
@@ -45,7 +52,7 @@ export function useChat(user: User, room: string) {
 
     socket.on("message", (payload: string) => {
       const raw = JSON.parse(payload);
-      if (raw.room === room) setMessages((all) => [...all, toMessage(raw)].slice(-SHOWN));
+      if (raw.room === room) setMessages((all) => [...all, toMessage(raw)].slice(-Math.max(SHOWN, all.length)));
     });
 
     socket.on("spam:timeout", (t: { reason: string; seconds: number }) => {
@@ -90,5 +97,27 @@ export function useChat(user: User, room: string) {
     [room, user],
   );
 
-  return { connected, messages, error, send, timeout, secondsLeft };
+  // live messages have no id yet, so page back from the oldest saved one
+  const oldest = messages.find((m) => m.id)?.id;
+
+  const loadOlder = useCallback(async () => {
+    const signal = abortRef.current?.signal; // aborted when the room changes
+    if (!oldest || !signal) return;
+    setLoadingOlder(true);
+    try {
+      const older = await fetchHistory(room, signal, oldest);
+      if (signal.aborted) return;
+      setMessages((all) => [...older, ...all]);
+      setHasOlder(older.length === PAGE);
+      setError("");
+    } catch (e) {
+      if (!signal.aborted) setError(`Could not load older messages: ${(e as Error).message}`);
+    }
+    if (!signal.aborted) setLoadingOlder(false);
+  }, [room, oldest]);
+
+  return {
+    connected, messages, error, send, timeout, secondsLeft,
+    hasOlder: hasOlder && !!oldest, loadingOlder, loadOlder,
+  };
 }

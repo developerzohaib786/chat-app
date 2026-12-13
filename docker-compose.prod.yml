@@ -1,0 +1,114 @@
+# Production stack for a server that already runs nginx (TLS) and other apps.
+# Only the load balancer is published, on 127.0.0.1:3001.
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Secrets come from .env next to this file (never commit it).
+# To use a managed Kafka, set these in .env:
+#   KAFKA_BROKERS=host:port
+#   KAFKA_USER=...
+#   KAFKA_PASSWORD=...
+#   KAFKA_CA_PATH=./ca.pem
+#   KAFKA_PARTITIONS=2 and KAFKA_REPLICATION=2 (whatever the plan allows)
+name: os-chat
+
+# Memory limits add up to about 5.4 GB, so the whole app stays under 6 GB.
+# If the server runs short, these containers are killed before other apps
+# (oom_score_adj) and get half their CPU priority (cpu_shares).
+x-polite: &polite
+  oom_score_adj: 500
+  cpu_shares: 512
+
+services:
+  lb:
+    <<: *polite
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:80"
+    mem_limit: 128m
+    volumes:
+      - ./backend/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+
+  redis:
+    <<: *polite
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--client-output-buffer-limit", "pubsub 256mb 128mb 60"]
+    mem_limit: 1280m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  db:
+    <<: *polite
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: chat
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    cpus: 1.5
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "chat", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 20
+
+  kafka:
+    <<: *polite
+    image: apache/kafka:3.9.0
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      # messages are in PostgreSQL once saved, so keep Kafka's copy small
+      KAFKA_LOG_RETENTION_BYTES: 104857600  # per partition
+      KAFKA_LOG_SEGMENT_BYTES: 52428800
+    cpus: 1.0
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      retries: 30
+
+  backend:
+    <<: *polite
+    build: ./backend
+    restart: unless-stopped
+    deploy:
+      replicas: 4
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/chat
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
+      Kafka_Username: ${KAFKA_USER:-}
+      Kafka_Password: ${KAFKA_PASSWORD:-}
+      KAFKA_CA_PATH: ${KAFKA_CA_PATH:-/none}
+      KAFKA_PARTITIONS: ${KAFKA_PARTITIONS:-12}
+      KAFKA_REPLICATION: ${KAFKA_REPLICATION:-1}
+      PIN_THREADS: 0
+    cpus: 1.0
+    mem_limit: 512m
+    ulimits:
+      nofile: 65536
+    depends_on:
+      db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

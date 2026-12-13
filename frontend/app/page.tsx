@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ChatRoom } from "@/components/ChatRoom";
 import { ROOMS, type User } from "@/lib/api";
@@ -44,9 +43,6 @@ export default function Home() {
             #{r}
           </button>
         ))}
-        <Link className="testlink" href="/test">
-          Load test
-        </Link>
         <div className="me">
           Signed in as <strong>{user.name}</strong>
         </div>
