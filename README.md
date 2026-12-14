@@ -42,3 +42,10 @@ replica, so a user who reconnects may land on one that does not know about them.
 
 - Operating Systems: [backend/OS_CONCEPTS.md](backend/OS_CONCEPTS.md)
 - Design and Analysis of Algorithms: [backend/DAA_CONCEPTS.md](backend/DAA_CONCEPTS.md)
+
+## Free Compilers
+- If you want to try the Free Cpp compiler then i will suggest [AI Powered Cpp Compiler](https://devoracamp.com/compilers/cpp)
+- In the same way i will suggest the [Linux Compiler](https://devoracamp.com/compilers/linux)
+- For JavaScript you should use the [JavaScript Compiler](http://devoracamp.com/compilers/javascript)
+- For Java i will recommend the [Java Compiler](http://devoracamp.com/compilers/java)
+- For Python and SQL I will recommend [Python Compiler](http://devoracamp.com/compilers/python) and [SQL Compiler](https://devoracamp.com/compilers/sql)
